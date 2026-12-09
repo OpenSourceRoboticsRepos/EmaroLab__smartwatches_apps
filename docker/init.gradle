@@ -1,0 +1,27 @@
+// Gradle init script for the OSRR replication (Gradle 2.8 / AGP 1.5.0). Upstream files untouched.
+// 1. Adds Maven Central in front of jcenter() (JCenter is read-only since 2021).
+// 2. Adds the Robolectric JVM tests of docker/robolectric/<module> to each module's test
+//    source set (testCompile junit 4.12 + Robolectric 3.1.4, android-all jar used offline).
+allprojects {
+    buildscript.repositories { mavenCentral() }
+    repositories { mavenCentral() }
+    plugins.withId('com.android.application') {
+        def osrr = System.getenv('OSRR_DIR') ?: '/opt/osrr'
+        project.extensions.getByName('android').sourceSets.test.java.srcDir "${osrr}/robolectric/${project.name}"
+        project.dependencies {
+            testCompile 'junit:junit:4.12'
+            testCompile 'org.robolectric:robolectric:3.1.4'
+            // AGP 1.5's mockable android.jar lacks javax.microedition.khronos.opengles.*, which
+            // Robolectric loads from the parent class loader (ClassNotFoundException ...GL)
+            testCompile files((System.getenv('ROBOLECTRIC_DIR') ?: '/opt/robolectric') + '/javax-microedition-from-android-all.jar')
+        }
+        project.tasks.withType(Test) {
+            systemProperty 'robolectric.offline', 'true'
+            systemProperty 'robolectric.dependency.dir', System.getenv('ROBOLECTRIC_DIR') ?: '/opt/robolectric'
+            ['osrr.ownServer', 'osrr.accdata'].each { k -> if (System.getProperty(k)) systemProperty k, System.getProperty(k) }
+            maxParallelForks = 1
+            outputs.upToDateWhen { false }
+            testLogging { events 'passed', 'failed'; showStandardStreams = true; exceptionFormat = 'full' }
+        }
+    }
+}
